@@ -1,0 +1,418 @@
+openapi: 3.0.3
+info:
+  title: his-order-tracer API
+  description: |
+    医嘱操作溯源REST API服务
+
+    提供医嘱操作日志查询、版本对比、导出等功能，支持按患者ID、医生ID、医嘱ID、时间范围等条件检索操作记录。
+  version: 0.1.0
+  contact:
+    name: his-order-tracer
+servers:
+  - url: http://localhost:8080/api/v1
+    description: 本地开发服务器
+
+paths:
+  /health:
+    get:
+      summary: 健康检查
+      description: 用于Kubernetes/负载均衡探测，返回服务状态和数据库连接状态
+      operationId: getHealth
+      tags:
+        - System
+      responses:
+        '200':
+          description: 服务健康
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '500':
+          description: 服务异常
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /query:
+    get:
+      summary: 查询操作记录
+      description: |
+        按多种条件查询医嘱操作记录
+
+        支持按患者ID、医生ID、医嘱ID、时间范围等条件组合查询
+      operationId: queryOrders
+      tags:
+        - Query
+      parameters:
+        - name: patient_id
+          in: query
+          description: 患者ID
+          required: false
+          schema:
+            type: string
+        - name: doctor_id
+          in: query
+          description: 医生ID
+          required: false
+          schema:
+            type: string
+        - name: order_id
+          in: query
+          description: 医嘱ID
+          required: false
+          schema:
+            type: string
+        - name: from
+          in: query
+          description: 开始时间 (RFC3339格式)
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: 结束时间 (RFC3339格式)
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: page
+          in: query
+          description: 页码 (从1开始)
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: 每页记录数
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /orders/{order_id}/diff:
+    get:
+      summary: 获取医嘱版本对比
+      description: |
+        获取指定医嘱的版本对比信息
+
+        可指定from_version和to_version参数获取特定版本间的差异
+      operationId: getOrderDiff
+      tags:
+        - Diff
+      parameters:
+        - name: order_id
+          in: path
+          description: 医嘱ID
+          required: true
+          schema:
+            type: string
+        - name: from_version
+          in: query
+          description: 起始版本号
+          required: false
+          schema:
+            type: integer
+        - name: to_version
+          in: query
+          description: 结束版本号
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 获取成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiffResponse'
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: 医嘱不存在
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /export:
+    get:
+      summary: 导出操作记录
+      description: 将查询结果导出为指定格式
+      operationId: exportOrders
+      tags:
+        - Export
+      parameters:
+        - name: patient_id
+          in: query
+          description: 患者ID
+          required: false
+          schema:
+            type: string
+        - name: doctor_id
+          in: query
+          description: 医生ID
+          required: false
+          schema:
+            type: string
+        - name: order_id
+          in: query
+          description: 医嘱ID
+          required: false
+          schema:
+            type: string
+        - name: from
+          in: query
+          description: 开始时间
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: 结束时间
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: format
+          in: query
+          description: 导出格式
+          required: false
+          schema:
+            type: string
+            enum: [json, text, markdown, csv]
+            default: json
+      responses:
+        '200':
+          description: 导出成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportResponse'
+            text/csv:
+              schema:
+                type: string
+            text/markdown:
+              schema:
+                type: string
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - version
+        - db_status
+      properties:
+        status:
+          type: string
+          description: 服务状态
+          example: ok
+        version:
+          type: string
+          description: 服务版本
+          example: 0.1.0
+        db_status:
+          type: string
+          description: 数据库连接状态
+          example: connected
+
+    QueryResponse:
+      type: object
+      required:
+        - code
+        - data
+        - message
+      properties:
+        code:
+          type: integer
+          description: 状态码，0表示成功
+          example: 0
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/OperationLog'
+            total:
+              type: integer
+              description: 总记录数
+            page:
+              type: integer
+              description: 当前页码
+            page_size:
+              type: integer
+              description: 每页记录数
+        message:
+          type: string
+          description: 响应消息
+          example: success
+
+    DiffResponse:
+      type: object
+      required:
+        - code
+        - data
+        - message
+      properties:
+        code:
+          type: integer
+          description: 状态码
+          example: 0
+        data:
+          type: object
+          properties:
+            order_id:
+              type: string
+              description: 医嘱ID
+            versions:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrderVersion'
+            diff:
+              type: string
+              description: 版本差异内容
+        message:
+          type: string
+
+    ExportResponse:
+      type: object
+      required:
+        - code
+        - data
+        - message
+      properties:
+        code:
+          type: integer
+          example: 0
+        data:
+          type: object
+          properties:
+            format:
+              type: string
+            content:
+              type: string
+              description: 导出内容
+        message:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: integer
+          description: 错误码，非0表示错误
+          example: 400
+        message:
+          type: string
+          description: 错误信息
+          example: invalid parameter
+
+    OperationLog:
+      type: object
+      description: 操作日志记录
+      properties:
+        id:
+          type: string
+          description: 记录ID
+        patient_id:
+          type: string
+          description: 患者ID
+        doctor_id:
+          type: string
+          description: 医生ID
+        order_id:
+          type: string
+          description: 医嘱ID
+        action_type:
+          type: string
+          description: 操作类型 (NEW/MODIFY/STOP/CANCEL/REPRINT)
+        before_content:
+          type: string
+          description: 变更前内容
+        after_content:
+          type: string
+          description: 变更后内容
+        timestamp:
+          type: string
+          format: date-time
+          description: 操作时间
+        operator_id:
+          type: string
+          description: 操作人ID
+        station_ip:
+          type: string
+          description: 操作工作站IP
+
+    OrderVersion:
+      type: object
+      description: 医嘱版本信息
+      properties:
+        version:
+          type: integer
+          description: 版本号
+        action_type:
+          type: string
+          description: 操作类型
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+        content:
+          type: string
+          description: 版本内容
+
+  rate-limits:
+    default:
+      description: 默认速率限制
+      rules:
+        - max-requests: 100
+          window: 60s
+          description: 每分钟最多100次请求
